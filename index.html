@@ -82,7 +82,9 @@
   <script>
     const APP_CONFIG = {
       // Masukkan URL Web App Google Apps Script Anda di sini setelah deployment:
-      APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbw0hz4HOTCEOUMqz11pzJsOkMy0sVH5bZ2k2pFiwdk2T9W9d5TJ6PpNTapUmjWSc14_/exec', 
+      APPS_SCRIPT_URL: '', 
+      // Jika APPS_SCRIPT_URL kosong, sistem otomatis berjalan dalam mode simulasi lokal (localStorage)
+      // agar seluruh fitur formulir, tanda tangan, cek status, dan dashboard tetap dapat diuji langsung.
       LOGO_URL: 'https://placehold.co/120x120/721623/e0bc56?text=DIY',
       SPREADSHEET_ID: '1_DTcqlabziE8GDhRMbZk-c7x7ARXu5pUg2E9fzyREM0',
       INSTANSI: 'Balai Layanan Perpustakaan DPAD DIY',
@@ -896,6 +898,7 @@
     let currentPrintRecord = null;
     let adminLoggedIn = false;
     let adminToken = '';
+    let adminRecords = [];
     let isSubmitting = false;
 
     // Signature Pad variables
@@ -1359,12 +1362,32 @@
     }
 
     async function refreshAdminData() {
+      if (APP_CONFIG.APPS_SCRIPT_URL && adminToken) {
+        try {
+          const res = await fetch(APP_CONFIG.APPS_SCRIPT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ action: 'admin_list', token: adminToken })
+          });
+          const json = await res.json();
+          if (!json.success) {
+            showToast(json.message || 'Gagal memuat data dari Google Sheets.', 'error');
+            return;
+          }
+          adminRecords = json.data || [];
+        } catch (err) {
+          showToast('Error koneksi: ' + err.message, 'error');
+          return;
+        }
+      } else {
+        adminRecords = getLocalRecords();
+      }
       renderAdminStats();
       renderAdminTable();
     }
 
     function renderAdminStats() {
-      const list = getLocalRecords();
+      const list = adminRecords;
       const stats = [
         { label: 'Total', count: list.length, cls: 'bg-maroon-800 text-white' },
         { label: 'Menunggu', count: list.filter(r => r.status === 'Menunggu Verifikasi').length, cls: 'bg-amber-50 text-amber-800 border-amber-200' },
@@ -1384,8 +1407,8 @@
     function renderAdminTable() {
       const q = document.getElementById('admin-search').value.toLowerCase();
       const statusFilter = document.getElementById('admin-filter-status').value;
-      const list = getLocalRecords().filter(r => {
-        const matchQ = r.no_registrasi.toLowerCase().includes(q) || r.nama_lengkap.toLowerCase().includes(q);
+      const list = adminRecords.filter(r => {
+        const matchQ = String(r.no_registrasi).toLowerCase().includes(q) || String(r.nama_lengkap).toLowerCase().includes(q);
         const matchS = !statusFilter || r.status === statusFilter;
         return matchQ && matchS;
       });
@@ -1413,7 +1436,7 @@
     }
 
     function openAdminDetail(noReg) {
-      const r = getLocalRecords().find(x => x.no_registrasi === noReg);
+      const r = adminRecords.find(x => x.no_registrasi === noReg);
       if (!r) return;
       document.getElementById('admin-detail-content').innerHTML = `
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
@@ -1425,45 +1448,58 @@
           <div><span class="text-slate-500">Instansi</span><p class="font-semibold">${escapeHtml(r.instansi)}</p></div>
           <div class="sm:col-span-2"><span class="text-slate-500">Judul Koleksi</span><p class="font-semibold">${escapeHtml(r.judul_koleksi)} (${escapeHtml(r.kode_koleksi)})</p></div>
           <div class="sm:col-span-2"><span class="text-slate-500">Bagian / Halaman</span><p class="font-semibold">${escapeHtml(r.bagian_halaman)}</p></div>
-          <div class="sm:col-span-2"><span class="text-slate-500">Tanda Tangan Digital</span><img src="${r.tanda_tangan_png}" class="h-24 border border-slate-300 rounded-lg bg-white mt-1" /></div>
+          <div class="sm:col-span-2"><span class="text-slate-500">Tanda Tangan Digital</span>${r.tanda_tangan_url ? `<div class="mt-1"><a href="${r.tanda_tangan_url}" target="_blank" rel="noopener" class="text-maroon-800 font-semibold underline">Lihat Tanda Tangan di Google Drive</a></div>` : (r.tanda_tangan_png ? `<img src="${r.tanda_tangan_png}" class="h-24 border border-slate-300 rounded-lg bg-white mt-1" />` : `<p class="text-slate-400 italic mt-1">Tidak ada gambar tanda tangan.</p>`)}</div>
         </div>
         <div class="border-t border-slate-200 pt-4 space-y-3">
-          <h4 class="font-bold text-sm text-maroon-800">Perbarui Status Permohonan</h4>
-          <select id="upd_status" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm bg-white">
-            ${['Menunggu Verifikasi','Sedang Diproses','Disetujui','Ditolak','Selesai'].map(s => `<option value="${s}" ${r.status===s?'selected':''}>${s}</option>`).join('')}
-          </select>
-          <textarea id="upd_catatan" rows="2" placeholder="Tambahkan catatan verifikasi untuk pemohon..." class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm">${escapeHtml(r.catatan_petugas || '')}</textarea>
-          <div class="flex justify-end gap-2">
-            <button onclick='saveStatusUpdate(${JSON.stringify(r.no_registrasi)})' class="px-5 py-2 rounded-lg bg-maroon-800 hover:bg-maroon-700 text-white font-bold text-xs">Simpan Perubahan</button>
-          </div>
-        </div>
-      `;
-      document.getElementById('modal-admin-detail').classList.remove('hidden');
-    }
-
-    function saveStatusUpdate(noReg) {
+    async function saveStatusUpdate(noReg) {
       const newStatus = document.getElementById('upd_status').value;
       const newNote = document.getElementById('upd_catatan').value.trim();
-      const list = getLocalRecords();
-      const idx = list.findIndex(x => x.no_registrasi === noReg);
-      if (idx === -1) return;
-      list[idx].status = newStatus;
-      list[idx].catatan_petugas = newNote;
-      list[idx].riwayat_status = list[idx].riwayat_status || [];
-      list[idx].riwayat_status.push({ status: newStatus, waktu: new Date().toLocaleString('id-ID'), petugas: 'Admin' });
-      saveLocalRecords(list);
+
+      if (APP_CONFIG.APPS_SCRIPT_URL && adminToken) {
+        try {
+          const res = await fetch(APP_CONFIG.APPS_SCRIPT_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              action: 'update_status',
+              token: adminToken,
+              no_registrasi: noReg,
+              status: newStatus,
+              catatan_petugas: newNote
+            })
+          });
+          const json = await res.json();
+          if (!json.success) {
+            showToast(json.message || 'Gagal memperbarui status.', 'error');
+            return;
+          }
+        } catch (err) {
+          showToast('Error koneksi: ' + err.message, 'error');
+          return;
+        }
+      } else {
+        const list = getLocalRecords();
+        const idx = list.findIndex(x => x.no_registrasi === noReg);
+        if (idx === -1) return;
+        list[idx].status = newStatus;
+        list[idx].catatan_petugas = newNote;
+        list[idx].riwayat_status = list[idx].riwayat_status || [];
+        list[idx].riwayat_status.push({ status: newStatus, waktu: new Date().toLocaleString('id-ID'), petugas: 'Admin' });
+        saveLocalRecords(list);
+      }
+
       closeModal('modal-admin-detail');
       refreshAdminData();
       showToast('Status permohonan berhasil diperbarui.', 'success');
     }
 
     function printByNoReg(noReg) {
-      const r = getLocalRecords().find(x => x.no_registrasi === noReg);
+      const r = adminRecords.find(x => x.no_registrasi === noReg);
       if (r) printCurrentApplication(r);
     }
 
     function exportCSV() {
-      const list = getLocalRecords();
+      const list = adminRecords;
       if (!list.length) return showToast('Tidak ada data untuk diunduh.', 'warning');
       const headers = ['No Registrasi','Tanggal Pengajuan','Nama Lengkap','No Identitas','Instansi','Pekerjaan','Email','No HP','Judul Koleksi','Kode Koleksi','Tanggal Kebutuhan','Tujuan','Bagian Halaman','Status','Catatan Petugas'];
       const rows = list.map(r => [r.no_registrasi,r.tanggal_pengajuan,r.nama_lengkap,r.nomor_identitas,r.instansi,r.pekerjaan,r.email,r.nomor_hp,r.judul_koleksi,r.kode_koleksi,r.tanggal_kebutuhan,r.tujuan_permohonan,r.bagian_halaman,r.status,r.catatan_petugas].map(v => `"${String(v||'').replace(/"/g,'""')}"`).join(','));
