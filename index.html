@@ -82,10 +82,10 @@
   <script>
     const APP_CONFIG = {
       // Masukkan URL Web App Google Apps Script Anda di sini setelah deployment:
-      APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbw0hz4HOTCEOUMqz11pzJsOkMy0sVH5bZ2k2pFiwdk2T9W9d5TJ6PpNTapUmjWSc14_/exec', 
+      APPS_SCRIPT_URL: '', 
       // Jika APPS_SCRIPT_URL kosong, sistem otomatis berjalan dalam mode simulasi lokal (localStorage)
       // agar seluruh fitur formulir, tanda tangan, cek status, dan dashboard tetap dapat diuji langsung.
-      LOGO_URL: 'https://www.google.com/imgres?q=logo%20pemda%20diy%20png&imgurl=https%3A%2F%2Fupload.wikimedia.org%2Fwikipedia%2Fcommons%2Fb%2Fb8%2FCoat_of_arms_of_Yogyakarta.svg%3Futm_source%3Did.wikipedia.org%26utm_campaign%3Dindex%26utm_content%3Doriginal&imgrefurl=https%3A%2F%2Fid.wikipedia.org%2Fwiki%2FLambang_Daerah_Istimewa_Yogyakarta&docid=QmPuFgH0Uqn-KM&tbnid=9X--37QdhpB4LM&vet=12ahUKEwjviZPJ1_OYAxWvUGcHHQgqGVcQnPAOegQIKxAA..i&w=421&h=546&hcb=2&ved=2ahUKEwjviZPJ1_OYAxWvUGcHHQgqGVcQnPAOegQIKxAA',
+      LOGO_URL: 'https://upload.wikimedia.org/wikipedia/commons/thumb/b/b8/Coat_of_arms_of_Yogyakarta.svg/240px-Coat_of_arms_of_Yogyakarta.svg.png',
       SPREADSHEET_ID: '1_DTcqlabziE8GDhRMbZk-c7x7ARXu5pUg2E9fzyREM0',
       INSTANSI: 'Balai Layanan Perpustakaan DPAD DIY',
       GEDUNG: 'Grhatama Pustaka',
@@ -106,9 +106,9 @@
         <!-- Brand / Logo Left -->
         <button onclick="navigateTo('beranda')" class="flex items-center gap-3 text-left focus:outline-none group">
           <div class="bg-white p-1 rounded-lg shadow-sm shrink-0">
-            <img id="header-logo" src="https://placehold.co/64x64/721623/e0bc56?text=DPAD+DIY" 
+            <img id="header-logo" src="https://upload.wikimedia.org/wikipedia/commons/thumb/b/b8/Coat_of_arms_of_Yogyakarta.svg/240px-Coat_of_arms_of_Yogyakarta.svg.png" 
                  onerror="this.src='https://placehold.co/64x64/721623/e0bc56?text=DIY'"
-                 alt="Logo DPAD DIY" 
+                 alt="Logo Pemda DIY" 
                  class="h-10 w-10 sm:h-12 sm:w-12 object-contain rounded" />
           </div>
           <div>
@@ -843,7 +843,9 @@
   <!-- Hidden Formal Print / PDF Document Template -->
   <div id="print-document-area" class="hidden bg-white text-black p-8 max-w-3xl mx-auto">
     <div class="flex items-center border-b-4 border-double border-black pb-4 mb-6 gap-4">
-      <img src="https://placehold.co/80x80/721623/e0bc56?text=DIY" alt="Logo" class="w-16 h-16 object-contain" />
+      <img id="print-logo" src="https://upload.wikimedia.org/wikipedia/commons/thumb/b/b8/Coat_of_arms_of_Yogyakarta.svg/240px-Coat_of_arms_of_Yogyakarta.svg.png"
+           onerror="this.src='https://placehold.co/80x80/721623/e0bc56?text=DIY'"
+           alt="Logo Pemda DIY" class="w-16 h-16 object-contain" />
       <div class="flex-1 text-center">
         <h4 class="text-xs font-bold uppercase tracking-wider">Pemerintah Daerah Daerah Istimewa Yogyakarta</h4>
         <h3 class="text-base font-bold uppercase">Dinas Perpustakaan dan Arsip Daerah</h3>
@@ -909,6 +911,14 @@
 
     // Initialize on load
     window.addEventListener('DOMContentLoaded', () => {
+      // Terapkan logo Pemda DIY dari konfigurasi
+      if (APP_CONFIG.LOGO_URL) {
+        const headerLogo = document.getElementById('header-logo');
+        const printLogo = document.getElementById('print-logo');
+        if (headerLogo) headerLogo.src = APP_CONFIG.LOGO_URL;
+        if (printLogo) printLogo.src = APP_CONFIG.LOGO_URL;
+      }
+
       // Check if live URL is configured
       if (APP_CONFIG.APPS_SCRIPT_URL) {
         document.getElementById('demo-mode-banner').classList.add('hidden');
